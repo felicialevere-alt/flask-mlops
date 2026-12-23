@@ -1,0 +1,23 @@
+name: Flask CI
+
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Create virtual environment and install packages
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt
+      - name: Check code with Ruff
+        run: .venv/bin/python -m ruff check .
+      - name: Run unit tests
+        run: .venv/bin/python -m unittest -v
