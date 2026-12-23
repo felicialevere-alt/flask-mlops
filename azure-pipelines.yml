@@ -1,0 +1,53 @@
+trigger:
+  branches:
+    include:
+      - main
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Build
+    jobs:
+      - job: TestAndPackage
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.13'
+
+          - bash: |
+              set -e
+              python -m venv .venv
+              .venv/bin/python -m pip install -r requirements-dev.txt
+              .venv/bin/python -m ruff check .
+              .venv/bin/python -m unittest -v
+              python -m zipfile -c "$(Build.ArtifactStagingDirectory)/app.zip" app.py requirements.txt
+            displayName: Install packages, lint, test, and make ZIP
+
+          - publish: $(Build.ArtifactStagingDirectory)/app.zip
+            artifact: flask-app
+
+  - stage: Deploy
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: DeployToAzure
+        steps:
+          - checkout: none
+
+          - download: current
+            artifact: flask-app
+
+          - task: AzureCLI@2
+            displayName: Deploy Flask app to Azure
+            inputs:
+              azureSubscription: flask-azure-arm
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az webapp deploy \
+                  --resource-group mlops-rg \
+                  --name felicia-iris-mlops \
+                  --src-path "$(Pipeline.Workspace)/flask-app/app.zip" \
+                  --type zip
